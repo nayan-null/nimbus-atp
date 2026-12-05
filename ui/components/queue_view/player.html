@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>NimbusDesk queue player</title>
+<style>
+  :root {
+    --bg: #f4f6f9; --panel: #ffffff; --line: #dde2ea; --ink: #1d2433; --muted: #6b7486;
+    --accent: #2563eb; --crit: #d62728; --high: #ff7f0e; --med: #1f77b4; --low: #7f7f7f;
+    --ok: #2ca02c; --brk: #e6a100;
+    --accent-hover: #1d4fd0; --card-ink: #fff; --desk: #fbfcfe; --chip: #f1f4f8; --slot: #cfd6e1; --track: #e7ebf1;
+    --btn: #f7f8fb; --btn-hover: #eef1f6; --busy-line: #9db8f5; --busy-bg: #f5f8ff;
+    --brk-line: #f0cf7a; --brk-a: #fffaf0; --brk-b: #fff3d9; --off-bg: #f2f3f5;
+    --pill-idle-bg: #e3f4e3; --pill-idle: #1d6b1d; --pill-busy-bg: #dce7fd; --pill-busy: #1c46a8;
+    --pill-brk-bg: #fff0c7; --pill-brk: #8a5a00; --pill-off-bg: #e6e8ec; --pill-off: #4b5261;
+    --tip-bg: #1d2433; --tip-ink: #fff; --tip-key: #9fb0c9;
+    --banner-bg: #fdecea; --banner-ink: #8a1c1c; --banner-line: #f5b5b0;
+    --more-bg: #f7f8fb; --more-line: #9aa4b5; --breach-ring: #fff;
+    --cw: 108px; --ch: 38px;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg); color: var(--ink);
+    font: 13px/1.3 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    user-select: none;
+  }
+  #app { display: flex; flex-direction: column; height: 100%; max-width: 1280px; margin: 0 auto; padding: 8px 10px; gap: 8px; }
+
+  /* failed-run banner */
+  #banner { display: none; background: var(--banner-bg); color: var(--banner-ink); border: 1px solid var(--banner-line);
+    border-left: 5px solid var(--crit); border-radius: 6px; padding: 6px 10px; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* header */
+  #header { display: flex; align-items: center; gap: 14px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 6px 14px; min-height: 52px; }
+  #title { display: flex; flex-direction: column; min-width: 0; flex: 1 1 0; }
+  #title small { color: var(--muted); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; }
+  #algo { font-size: 18px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #clock { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: .02em;
+    padding: 0 16px; border-left: 1px solid var(--line); border-right: 1px solid var(--line); }
+  #counters { display: flex; gap: 8px; flex: 1 1 0; justify-content: flex-end; }
+  .chip { display: flex; flex-direction: column; align-items: center; min-width: 78px; padding: 3px 10px;
+    border-radius: 8px; background: var(--chip); }
+  .chip b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  .chip span { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .chip.wait b { color: var(--high); } .chip.prog b { color: var(--accent); } .chip.done b { color: var(--ok); }
+
+  /* stage: queue panel, desks, done tray, card layer share one coordinate space */
+  #stage { position: relative; flex: 1 1 auto; min-height: 0; }
+  .panel { position: absolute; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+  .ptitle { position: absolute; left: 12px; right: 12px; top: 7px; display: flex; align-items: center; gap: 8px;
+    font-weight: 700; font-size: 13px; }
+  .ptitle .sub { color: var(--muted); font-weight: 500; }
+  .legend { margin-left: auto; display: flex; gap: 8px; font-weight: 500; font-size: 10.5px; color: var(--muted); }
+  .legend i { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 3px; vertical-align: -1px; }
+  .empty { position: absolute; left: 0; right: 0; top: 46%; text-align: center; color: var(--muted); font-style: italic; }
+
+  .desk { position: absolute; background: var(--desk); border: 1px solid var(--line); border-radius: 9px;
+    transition: background-color .25s, border-color .25s, opacity .25s; overflow: hidden; }
+  .desk .dhead { position: absolute; left: 9px; right: 8px; top: 7px; display: flex; align-items: center; gap: 6px; }
+  .desk .dname { font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex: 1 1 auto; }
+  .desk .slot { position: absolute; border: 1.5px dashed var(--slot); border-radius: 7px; }
+  .desk .bar { position: absolute; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+  .desk .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; }
+  .desk .dfoot { position: absolute; font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  .desk.busy { border-color: var(--busy-line); background: var(--busy-bg); }
+  .desk.break { border-color: var(--brk-line); background: repeating-linear-gradient(-45deg, var(--brk-a) 0 10px, var(--brk-b) 10px 20px); }
+  .desk.logoff, .desk.off { opacity: .55; background: var(--off-bg); }
+  .pill { flex: 0 0 auto; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px;
+    text-transform: uppercase; letter-spacing: .04em; }
+  .pill.idle { background: var(--pill-idle-bg); color: var(--pill-idle); }
+  .pill.busy { background: var(--pill-busy-bg); color: var(--pill-busy); }
+  .pill.break { background: var(--pill-brk-bg); color: var(--pill-brk); }
+  .pill.logoff { background: var(--pill-off-bg); color: var(--pill-off); }
+  .pill.off { background: var(--pill-off-bg); color: var(--muted); }
+
+  #tray { display: flex; align-items: center; gap: 12px; padding: 0 14px; }
+  #tray .tlabel { font-weight: 700; }
+  #tray .tcount { font-size: 20px; font-weight: 700; color: var(--ok); font-variant-numeric: tabular-nums;
+    display: inline-block; transition: transform .18s; }
+  #tray .tcount.pulse { transform: scale(1.35); }
+  #tray .tbar { flex: 1 1 auto; height: 8px; border-radius: 4px; background: var(--track); overflow: hidden; }
+  #tray .tbar i { display: block; height: 100%; width: 0; background: var(--ok); transition: width .3s; }
+  #tray .tof { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  #cards { position: absolute; inset: 0; pointer-events: none; }
+  .card { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch); border-radius: 7px;
+    color: var(--card-ink); padding: 3px 7px; pointer-events: auto; cursor: default; overflow: hidden;
+    box-shadow: 0 1px 2px rgba(16,24,40,.18);
+    transition: transform 300ms cubic-bezier(.2,.7,.2,1), opacity 300ms ease, box-shadow .2s;
+    will-change: transform, opacity; }
+  .card b { display: block; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card span { display: block; font-size: 10.5px; opacity: .92; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .card.u-Critical { background: var(--crit); } .card.u-High { background: var(--high); }
+  .card.u-Medium { background: var(--med); } .card.u-Low { background: var(--low); }
+  .card.breach { box-shadow: 0 0 0 2px var(--breach-ring), 0 0 0 4.5px var(--crit), 0 2px 6px rgba(214,39,40,.35); }
+  .card.breach::after { content: "SLA"; position: absolute; right: 4px; top: 3px; font-size: 8.5px; font-weight: 800;
+    background: var(--breach-ring); color: var(--crit); border-radius: 3px; padding: 0 3px; }
+  .card:hover { box-shadow: 0 0 0 2px var(--ink), 0 4px 10px rgba(16,24,40,.25); z-index: 5; }
+  #more { position: absolute; left: 0; top: 0; width: var(--cw); height: var(--ch); border: 1.5px dashed var(--more-line);
+    border-radius: 7px; display: none; align-items: center; justify-content: center; font-weight: 700; color: var(--muted);
+    background: var(--more-bg); }
+  #stage.nomotion .card, #stage.nomotion .desk, #stage.nomotion #tray .tbar i { transition: none !important; }
+
+  /* controls */
+  #controls { display: flex; align-items: center; gap: 6px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; padding: 6px 10px; }
+  #controls button { font: inherit; font-size: 14px; min-width: 36px; height: 32px; border: 1px solid var(--line);
+    background: var(--btn); color: var(--ink); border-radius: 7px; cursor: pointer; }
+  #controls button:hover { background: var(--btn-hover); }
+  #controls button.primary { background: var(--accent); color: var(--card-ink); border-color: var(--accent); min-width: 48px; }
+  #controls button.primary:hover { background: var(--accent-hover); }
+  #controls select { font: inherit; height: 32px; border: 1px solid var(--line); border-radius: 7px; background: var(--btn); color: var(--ink); padding: 0 6px; }
+  #slider { flex: 1 1 auto; min-width: 80px; accent-color: var(--accent); }
+  #evinfo { flex: 0 1 300px; min-width: 0; color: var(--muted); font-size: 11.5px; white-space: nowrap; overflow: hidden;
+    text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+  #motionnote { font-size: 10.5px; color: var(--muted); display: none; }
+
+  #tip { position: fixed; display: none; z-index: 50; background: var(--tip-bg); color: var(--tip-ink); border: 1px solid var(--line); border-radius: 8px;
+    padding: 8px 10px; font-size: 12px; line-height: 1.45; pointer-events: none; box-shadow: 0 6px 18px rgba(0,0,0,.25); }
+  #tip table { border-collapse: collapse; }
+  #tip td { padding: 0 6px 0 0; white-space: nowrap; }
+  #tip td:first-child { color: var(--tip-key); }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="banner"></div>
+  <div id="header">
+    <div id="title"><small>NimbusDesk queue simulator</small><span id="algo"></span></div>
+    <div id="clock">00:00</div>
+    <div id="counters">
+      <div class="chip wait"><b id="cWait">0</b><span>Waiting</span></div>
+      <div class="chip prog"><b id="cProg">0</b><span>In progress</span></div>
+      <div class="chip done"><b id="cDone">0</b><span>Done</span></div>
+    </div>
+  </div>
+  <div id="stage">
+    <div class="panel" id="qpanel">
+      <div class="ptitle">Queue <span class="sub" id="qsub"></span>
+        <span class="legend"><span><i style="background:var(--crit)"></i>Critical</span><span><i style="background:var(--high)"></i>High</span><span><i style="background:var(--med)"></i>Medium</span><span><i style="background:var(--low)"></i>Low</span></span>
+      </div>
+      <div class="empty" id="qempty">Queue is empty</div>
+    </div>
+    <div class="panel" id="dpanel">
+      <div class="ptitle">Agents <span class="sub" id="dsub"></span></div>
+    </div>
+    <div class="panel" id="tray">
+      <span class="tlabel">Done</span><span class="tcount" id="tcount">0</span>
+      <span class="tbar"><i id="tbar"></i></span><span class="tof" id="tof"></span>
+    </div>
+    <div id="cards"><div id="more"></div></div>
+  </div>
+  <div id="controls">
+    <button id="bReset" title="Reset (Home)">&#x23EE;</button>
+    <button id="bBack" title="Step back (Left arrow)">&#x25C0;</button>
+    <button id="bPlay" class="primary" title="Play / pause (Space)">&#x25B6;</button>
+    <button id="bFwd" title="Step forward (Right arrow)">&#x25B6;|</button>
+    <select id="speed" title="Simulated minutes per second">
+      <option value="1">1 min/s</option><option value="5">5 min/s</option><option value="15" selected>15 min/s</option>
+      <option value="30">30 min/s</option><option value="60">60 min/s</option>
+    </select>
+    <span id="motionnote">motion off</span>
+    <input id="slider" type="range" min="0" max="0" step="1" value="0">
+    <span id="evinfo"></span>
+  </div>
+</div>
+<div id="tip"></div>
+
+<script>
+(function () {
+  "use strict";
+  const DATA = /*__PAYLOAD__*/null;
+  const MAX_CARDS = 30;          // mirrors ui/queue_view.py MAX_CARDS (R20)
+  const MOTION_MAX_SPEED = 30;   // motion off above this many simulated min/s (R20)
+  const ANIM_MS = 300;
+
+  const $ = (id) => document.getElementById(id);
+  const meta = (DATA && DATA.meta) || {};
+  const AG = (DATA && DATA.agents) || [];
+  const TK = (DATA && DATA.tickets) || {};
+  const EV = (DATA && DATA.events) || [];
+  const SLA = meta.sla || {};
+  const NTICKETS = Object.keys(TK).length;
+
+  if (meta.failed) {
+    const b = $("banner");
+    b.textContent = "Run failed: " + (meta.error || "unknown error");
+    b.title = b.textContent;
+    b.style.display = "block";
+  }
+  $("algo").textContent = meta.algorithm || "-";
+
+  // ---------- precompute one state per event index (step-back is O(1)) ----------
+  const aIndex = {};
+  AG.forEach((a, i) => { aIndex[a.id] = i; });
+  const finishIdx = {};
+  const t0 = Math.min(0, EV.length ? EV[0].t : 0);
+  const tEnd = Math.max(meta.end_time || 0, EV.length ? EV[EV.length - 1].t : 0, t0);
+  const states = [];
+  (function () {
+    let q = [], done = 0;
+    const st = AG.map(() => "off"), tk = AG.map(() => null);
+    states.push({ t: t0, q: q, st: st.slice(), tk: tk.slice(), done: 0, ev: -1 });
+    EV.forEach((e, i) => {
+      const ai = e.aid != null && e.aid in aIndex ? aIndex[e.aid] : -1;
+      switch (e.k) {
+        case "QUEUE": q = e.q || []; break;
+        case "SHIFT_START": if (ai >= 0) st[ai] = "idle"; break;
+        case "START": if (ai >= 0) { st[ai] = "busy"; tk[ai] = e.tid; } break;
+        case "FINISH":
+          if (ai >= 0) { st[ai] = "idle"; tk[ai] = null; }
+          done++; finishIdx[e.tid] = i; break;
+        case "ABSENCE_START": if (ai >= 0 && st[ai] !== "off") st[ai] = e.d === "logoff" ? "logoff" : "break"; break;
+        case "ABSENCE_END": if (ai >= 0 && (st[ai] === "break" || st[ai] === "logoff")) st[ai] = "idle"; break;
+        case "SHIFT_END": if (ai >= 0) { st[ai] = "off"; tk[ai] = null; } break;
+      }
+      states.push({ t: e.t, q: q, st: st.slice(), tk: tk.slice(), done: done, ev: i });
+    });
+  })();
+  const LAST = states.length - 1;
+
+  // ---------- helpers ----------
+  const STATUS_LABEL = { idle: "Idle", busy: "Busy", "break": "On break", logoff: "Logged off", off: "Off shift" };
+  function hhmm(m) {
+    if (m == null || !isFinite(m)) return "-";
+    const tot = Math.max(0, Math.floor(m + 1e-9));
+    const h = Math.floor(tot / 60), mm = tot % 60;
+    return (h < 10 ? "0" : "") + h + ":" + (mm < 10 ? "0" : "") + mm;
+  }
+  function fmtMin(m) { return m == null ? "-" : (Math.round(m * 10) / 10) + " min"; }
+  function slaOf(u) { const v = SLA[u]; return typeof v === "number" ? v : Infinity; }
+  function agentName(id) { const i = aIndex[id]; return i == null ? (id || "-") : AG[i].name; }
+
+  // ---------- layout ----------
+  const stage = $("stage"), qpanel = $("qpanel"), dpanel = $("dpanel"), tray = $("tray"), cardsEl = $("cards"), moreEl = $("more");
+  const GAP = 6, PAD = 10, HEAD = 32, TRAY_H = 42;
+  let L = null;
+  const desks = [];   // DOM refs per agent
+
+  AG.forEach((a) => {
+    const d = document.createElement("div");
+    d.className = "desk off";
+    d.innerHTML = '<div class="dhead"><span class="dname"></span><span class="pill off">Off shift</span></div>' +
+      '<div class="slot"></div><div class="bar"><i></i></div><div class="dfoot"></div>';
+    d.querySelector(".dname").textContent = a.name;
+    d.querySelector(".dname").title = a.name + " (" + a.id + ")";
+    dpanel.appendChild(d);
+    desks.push({ el: d, pill: d.querySelector(".pill"), slot: d.querySelector(".slot"), bar: d.querySelector(".bar"),
+      fill: d.querySelector(".bar i"), foot: d.querySelector(".dfoot"), status: null, tid: undefined, x: 0, y: 0 });
+  });
+  if (!AG.length) {
+    const e = document.createElement("div"); e.className = "empty"; e.textContent = "No agents in this dataset"; dpanel.appendChild(e);
+  }
+  $("dsub").textContent = AG.length ? "(" + AG.length + ")" : "";
+
+  function layout() {
+    const W = stage.clientWidth, H = stage.clientHeight;
+    const mainH = Math.max(160, H - TRAY_H - GAP);
+    const qW = Math.round(Math.min(480, Math.max(250, W * 0.38)));
+    const cw = 108, ch = 38;
+    const cols = Math.max(1, Math.floor((qW - 2 * PAD + GAP) / (cw + GAP)));
+    const cwFit = Math.floor((qW - 2 * PAD - GAP * (cols - 1)) / cols);
+    const rows = Math.max(1, Math.floor((mainH - HEAD - PAD + GAP) / (ch + GAP)));
+    const slots = cols * rows;
+    const cardW = Math.min(cwFit, 132);
+    document.documentElement.style.setProperty("--cw", cardW + "px");
+    document.documentElement.style.setProperty("--ch", ch + "px");
+
+    place(qpanel, 0, 0, qW, mainH);
+    const dx = qW + GAP, dW = Math.max(120, W - dx);
+    place(dpanel, dx, 0, dW, mainH);
+    place(tray, 0, mainH + GAP, W, TRAY_H);
+
+    // desk grid: pick the column count that gives the roomiest desks
+    const n = AG.length, innerW = dW - 2 * PAD, innerH = mainH - HEAD - PAD;
+    let best = null;
+    for (let c = 1; c <= Math.max(1, n); c++) {
+      const r = Math.ceil(n / c) || 1;
+      const w = (innerW - GAP * (c - 1)) / c, h = (innerH - GAP * (r - 1)) / r;
+      const score = Math.min(w, h * 2.2) + (h >= 104 && w >= cardW + 20 ? 1000 : 0);
+      if (!best || score > best.score) best = { c: c, r: r, w: w, h: h, score: score };
+    }
+    const deskW = Math.floor(best.w), deskH = Math.floor(Math.min(best.h, 150));
+    const compact = deskH < 104;
+    const gridTop = HEAD + Math.max(0, Math.floor((innerH - (best.r * deskH + (best.r - 1) * GAP)) / 3));
+    desks.forEach((d, i) => {
+      const x = PAD + (i % best.c) * (deskW + GAP), y = gridTop + Math.floor(i / best.c) * (deskH + GAP);
+      place(d.el, x, y, deskW, deskH);
+      const slotY = compact ? 30 : 34;
+      const slotX = 9;
+      place(d.slot, slotX - 2, slotY - 2, cardW + 4, ch + 4);
+      const barY = slotY + ch + (compact ? 6 : 10);
+      place(d.bar, 9, barY, deskW - 18, 6);
+      d.bar.style.height = "6px";
+      place(d.foot, 9, barY + 9, deskW - 18, 16);
+      d.foot.style.display = deskH - (barY + 9) >= 14 ? "block" : "none";
+      d.x = dx + x + slotX; d.y = y + slotY;
+    });
+    L = { W: W, qW: qW, cols: cols, rows: rows, slots: slots, cardW: cardW, ch: ch, mainH: mainH,
+      trayX: 80, trayY: mainH + GAP + (TRAY_H - ch) / 2 };
+  }
+  function place(el, x, y, w, h) {
+    el.style.left = x + "px"; el.style.top = y + "px";
+    if (w != null) el.style.width = w + "px";
+    if (h != null) el.style.height = h + "px";
+  }
+
+  // where queue slot i sits
+  function slotXY(i) {
+    return { x: PAD + (i % L.cols) * (L.cardW + GAP), y: HEAD + Math.floor(i / L.cols) * (L.ch + GAP) };
+  }
+  // how many queue cards fit (at most MAX_CARDS), keeping one slot for "+k more" if needed
+  function shownCount(qlen) {
+    const cap = Math.min(MAX_CARDS, L.slots);
+    if (qlen <= cap) return qlen;
+    return L.slots > cap ? cap : cap - 1;
+  }
+
+  // ---------- ticket location in a state ----------
+  function qIndexMap(s) { const m = {}; for (let i = 0; i < s.q.length; i++) m[s.q[i]] = i; return m; }
+  function locate(tid, s, qmap, shown) {
+    for (let a = 0; a < s.tk.length; a++) if (s.tk[a] === tid) return { type: "desk", a: a };
+    const qi = qmap[tid];
+    if (qi != null) return qi < shown ? { type: "q", i: qi } : { type: "over" };
+    if (finishIdx[tid] != null && finishIdx[tid] <= s.ev) return { type: "done" };
+    return { type: "none" };
+  }
+  function posOf(loc, shown) {
+    if (loc.type === "q") return slotXY(loc.i);
+    if (loc.type === "desk") return { x: desks[loc.a].x, y: desks[loc.a].y };
+    if (loc.type === "over") return slotXY(shown);
+    if (loc.type === "done") return { x: L.trayX, y: L.trayY };
+    return null;
+  }
+  function tf(p, scale) { return "translate(" + p.x.toFixed(1) + "px," + p.y.toFixed(1) + "px)" + (scale && scale !== 1 ? " scale(" + scale + ")" : ""); }
+
+  // ---------- cards ----------
+  const live = {};   // tid -> {el, loc, leaving, timer}
+  function makeCard(tid) {
+    const t = TK[tid] || {};
+    const el = document.createElement("div");
+    el.className = "card u-" + (t.urgency || "Low");
+    el.dataset.tid = tid;
+    const b = document.createElement("b"); b.textContent = tid;
+    const sp = document.createElement("span"); sp.textContent = String(t.category || "").replace(/_/g, " ");
+    el.appendChild(b); el.appendChild(sp);
+    cardsEl.appendChild(el);
+    return el;
+  }
+
+  let idx = 0, renderedIdx = -1, clock = t0, playing = false, motion = true, lastDone = 0;
+
+  function render(newIdx, animate) {
+    const s = states[newIdx];
+    const prev = renderedIdx >= 0 ? states[renderedIdx] : null;
+    animate = animate && motion && prev !== null;
+    stage.classList.toggle("nomotion", !animate);
+
+    const qmap = qIndexMap(s), shown = shownCount(s.q.length);
+    const pmap = prev ? qIndexMap(prev) : null, pshown = prev ? shownCount(prev.q.length) : 0;
+
+    // targets: visible tickets in the new state
+    const want = {};
+    for (let i = 0; i < shown; i++) want[s.q[i]] = { type: "q", i: i };
+    for (let a = 0; a < s.tk.length; a++) if (s.tk[a] != null) want[s.tk[a]] = { type: "desk", a: a };
+
+    const entering = [];
+    Object.keys(want).forEach((tid) => {
+      const loc = want[tid], target = posOf(loc, shown);
+      let c = live[tid];
+      if (c) {
+        if (c.timer) { clearTimeout(c.timer); c.timer = null; }
+        c.leaving = false; c.loc = loc;
+        c.el.style.opacity = "1";
+        c.el.style.transform = tf(target);
+        return;
+      }
+      const el = makeCard(tid);
+      c = live[tid] = { el: el, loc: loc, leaving: false, timer: null };
+      if (animate) {
+        const from = locate(tid, prev, pmap, pshown);
+        let origin = posOf(from, pshown), scale = 1;
+        if (!origin || from.type === "q" || from.type === "desk") {
+          // brand new (or not yet queued): drop in at the queue tail / its slot
+          origin = loc.type === "q" ? { x: target.x, y: target.y - 26 } : slotXY(Math.min(s.q.length, Math.max(shown, 0)));
+          if (loc.type !== "q" && origin.y + L.ch > L.mainH) origin = slotXY(0);
+          scale = 0.85;
+        } else if (from.type === "done") { scale = 0.7; }
+        el.style.opacity = "0";
+        el.style.transform = tf(origin, scale);
+        entering.push([el, target]);
+      } else {
+        el.style.opacity = "1";
+        el.style.transform = tf(target);
+      }
+    });
+    if (entering.length) {
+      void cardsEl.offsetWidth;   // commit start positions before moving
+      entering.forEach((p) => { p[0].style.opacity = "1"; p[0].style.transform = tf(p[1]); });
+    }
+
+    // departures: tickets no longer visible
+    Object.keys(live).forEach((tid) => {
+      if (want[tid]) return;
+      const c = live[tid];
+      if (c.leaving) return;
+      if (!animate) { removeCard(tid); return; }
+      const dest = locate(tid, s, qmap, shown);
+      let p = posOf(dest, shown), scale = 0.7;
+      if (!p) { const cur = posOf(c.loc, pshown) || { x: 0, y: 0 }; p = { x: cur.x, y: cur.y - 26 }; scale = 0.85; }
+      c.leaving = true;
+      c.el.style.opacity = "0";
+      c.el.style.transform = tf(p, scale);
+      c.timer = setTimeout(() => removeCard(tid), ANIM_MS + 40);
+    });
+
+    // "+k more"
+    const extra = s.q.length - shown;
+    if (extra > 0) {
+      const p = slotXY(shown);
+      moreEl.style.display = "flex"; moreEl.style.transform = tf(p); moreEl.textContent = "+" + extra + " more";
+    } else moreEl.style.display = "none";
+    $("qempty").style.display = s.q.length ? "none" : "block";
+    $("qempty").textContent = NTICKETS ? "Queue is empty" : "No tickets in this run";
+    $("qsub").textContent = s.q.length ? "(" + s.q.length + " waiting)" : "";
+
+    // desks
+    let busy = 0;
+    desks.forEach((d, a) => {
+      const status = s.st[a];
+      if (status === "busy") busy++;
+      if (d.status !== status) {
+        d.status = status;
+        d.el.className = "desk " + status;
+        d.pill.className = "pill " + status;
+        d.pill.textContent = STATUS_LABEL[status] || status;
+      }
+      d.tid = s.tk[a];
+    });
+
+    // counters and tray
+    $("cWait").textContent = s.q.length;
+    $("cProg").textContent = busy;
+    $("cDone").textContent = s.done;
+    const tc = $("tcount");
+    tc.textContent = s.done;
+    if (animate && s.done > lastDone) { tc.classList.add("pulse"); setTimeout(() => tc.classList.remove("pulse"), 180); }
+    lastDone = s.done;
+    $("tbar").style.width = (NTICKETS ? 100 * s.done / NTICKETS : 0) + "%";
+    $("tof").textContent = s.done + " / " + NTICKETS + " tickets";
+
+    $("slider").value = String(newIdx);
+    $("evinfo").textContent = describe(newIdx);
+    renderedIdx = newIdx;
+  }
+  function removeCard(tid) {
+    const c = live[tid];
+    if (!c) return;
+    if (c.timer) clearTimeout(c.timer);
+    if (c.el.parentNode) c.el.parentNode.removeChild(c.el);
+    delete live[tid];
+  }
+
+  function describe(i) {
+    const head = "Event " + i + " / " + LAST;
+    if (i === 0) return head + " · start";
+    const e = EV[i - 1], who = e.aid != null ? agentName(e.aid) : "";
+    const at = hhmm(e.t) + " ";
+    switch (e.k) {
+      case "ARRIVE": return head + " · " + at + e.tid + " arrives";
+      case "START": return head + " · " + at + who + " picks up " + e.tid;
+      case "FINISH": return head + " · " + at + who + " finishes " + e.tid;
+      case "QUEUE": return head + " · " + at + "queue reordered (" + (e.q ? e.q.length : 0) + ")";
+      case "ABSENCE_START": return head + " · " + at + who + (e.d === "logoff" ? " logs off" : " goes on break");
+      case "ABSENCE_END": return head + " · " + at + who + (e.d === "logoff" ? " log-off ends" : " back from break");
+      case "SHIFT_START": return head + " · " + at + who + " starts shift";
+      case "SHIFT_END": return head + " · " + at + who + " ends shift";
+    }
+    return head;
+  }
+
+  // ---------- per-frame updates (clock, progress, SLA outlines) ----------
+  function frameUpdate() {
+    $("clock").textContent = hhmm(clock);
+    desks.forEach((d) => {
+      const t = d.tid != null ? TK[d.tid] : null;
+      if (t && t.start != null) {
+        const frac = t.handle > 0 ? Math.min(1, Math.max(0, (clock - t.start) / t.handle)) : 1;
+        d.fill.style.width = (frac * 100).toFixed(1) + "%";
+        const left = Math.max(0, t.start + t.handle - clock);
+        d.foot.textContent = d.tid + " · " + Math.ceil(left) + " min left";
+      } else {
+        d.fill.style.width = "0";
+        d.foot.textContent = d.status === "idle" ? "Ready for the next ticket" :
+          d.status === "break" ? "On break" : d.status === "logoff" ? "Logged off" : "Off shift";
+      }
+    });
+    Object.keys(live).forEach((tid) => {
+      const c = live[tid], t = TK[tid];
+      if (!t || c.leaving) return;
+      const lim = slaOf(t.urgency);
+      let late;
+      if (c.loc.type === "desk") late = t.start != null && t.start - t.arrival > lim;
+      else late = clock - t.arrival > lim;
+      if (late !== c.late) { c.late = late; c.el.classList.toggle("breach", late); }
+    });
+  }
+
+  // ---------- playback ----------
+  let lastTs = null;
+  function setPlaying(p) {
+    playing = p;
+    $("bPlay").innerHTML = p ? "&#x23F8;" : "&#x25B6;";
+    lastTs = null;
+    if (p) requestAnimationFrame(tick);
+  }
+  function tick(ts) {
+    if (!playing) return;
+    if (lastTs != null) {
+      const dt = Math.min(0.25, (ts - lastTs) / 1000);  // cap so a hidden tab does not leap ahead
+      clock = Math.min(tEnd, clock + dt * speed());
+      let j = idx;
+      while (j < LAST && states[j + 1].t <= clock) j++;
+      if (j !== idx) { idx = j; render(idx, true); }
+      frameUpdate();
+      if (clock >= tEnd) {
+        if (idx !== LAST) { idx = LAST; render(idx, true); }
+        setPlaying(false);
+        return;
+      }
+    }
+    lastTs = ts;
+    requestAnimationFrame(tick);
+  }
+  function speed() { return Number($("speed").value) || 15; }
+  function updateMotion() {
+    motion = speed() <= MOTION_MAX_SPEED;
+    $("motionnote").style.display = motion ? "none" : "inline";
+  }
+  function jump(i, animate) {
+    idx = Math.max(0, Math.min(LAST, i));
+    clock = states[idx].t;
+    render(idx, animate);
+    frameUpdate();
+  }
+
+  $("bPlay").addEventListener("click", () => {
+    if (!playing && idx >= LAST && clock >= tEnd) jump(0, false);
+    setPlaying(!playing);
+  });
+  $("bReset").addEventListener("click", () => { setPlaying(false); jump(0, false); });
+  $("bBack").addEventListener("click", () => { setPlaying(false); jump(idx - 1, true); });
+  $("bFwd").addEventListener("click", () => { setPlaying(false); jump(idx + 1, true); });
+  $("speed").addEventListener("change", updateMotion);
+  const slider = $("slider");
+  slider.max = String(LAST);
+  slider.addEventListener("input", () => { setPlaying(false); jump(Number(slider.value), false); });
+  document.addEventListener("keydown", (e) => {
+    if (e.target && e.target.tagName === "SELECT") return;
+    if (e.code === "Space") { e.preventDefault(); $("bPlay").click(); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); $("bFwd").click(); }
+    else if (e.key === "ArrowLeft") { e.preventDefault(); $("bBack").click(); }
+    else if (e.key === "Home") { e.preventDefault(); $("bReset").click(); }
+  });
+
+  // ---------- tooltip ----------
+  const tip = $("tip");
+  cardsEl.addEventListener("mousemove", (e) => {
+    const card = e.target.closest ? e.target.closest(".card") : null;
+    if (!card) { tip.style.display = "none"; return; }
+    const tid = card.dataset.tid, t = TK[tid] || {};
+    const breach = t.breach === true ? "Yes" : t.breach === false ? "No" : "Not yet decided";
+    const rows = [["Ticket", tid], ["Urgency", t.urgency], ["Category", String(t.category || "").replace(/_/g, " ")],
+      ["Arrival", hhmm(t.arrival)], ["Wait", fmtMin(t.wait)], ["Agent", t.agent ? agentName(t.agent) : "Unassigned"],
+      ["SLA breach", breach]];
+    tip.textContent = "";
+    const table = document.createElement("table");
+    rows.forEach((r) => {
+      const tr = document.createElement("tr");
+      const a = document.createElement("td"); a.textContent = r[0];
+      const b = document.createElement("td"); b.textContent = r[1] == null ? "-" : String(r[1]);
+      tr.appendChild(a); tr.appendChild(b); table.appendChild(tr);
+    });
+    tip.appendChild(table);
+    tip.style.display = "block";
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    let x = e.clientX + 14, y = e.clientY + 14;
+    if (x + w > window.innerWidth - 4) x = e.clientX - w - 14;
+    if (y + h > window.innerHeight - 4) y = e.clientY - h - 14;
+    tip.style.left = Math.max(4, x) + "px"; tip.style.top = Math.max(4, y) + "px";
+  });
+  cardsEl.addEventListener("mouseleave", () => { tip.style.display = "none"; });
+
+  // ---------- start ----------
+  let resizeTimer = null;
+  window.addEventListener("resize", () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { layout(); const i = renderedIdx; renderedIdx = -1; render(Math.max(0, i), false); frameUpdate(); }, 80);
+  });
+  updateMotion();
+  layout();
+  render(0, false);
+  frameUpdate();
+})();
+</script>
+</body>
+</html>
