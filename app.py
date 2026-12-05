@@ -361,7 +361,7 @@ def _data_kaggle() -> None:
     st.subheader("3. Import a Kaggle day")
     if not KAGGLE_PATH.is_file():
         st.info("Kaggle CSV not found. Download it with: "
-                "`kaggle datasets download -d muhammadahsan/synthetic-it-support-tickets "
+                "`kaggle datasets download -d ahsanneural/synthetic-it-support-tickets "
                 "-p data/raw/kaggle_it_support_tickets --unzip`")
         return
     try:
