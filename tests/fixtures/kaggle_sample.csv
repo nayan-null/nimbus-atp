@@ -1,0 +1,13 @@
+ticket_id,created_at,priority,issue_type,status,initial_message
+TCKT_000107,2024-03-05T14:20:00,medium,bug,open,"The export button crashes the app, every time."
+TCKT_000101,2024-03-05T23:59:00,low,how_to,resolved,How do I change my notification settings?
+TCKT_000099,2024-03-04T10:00:00,high,performance,resolved,"Dashboards are slow, sometimes 30 seconds to load."
+TCKT_000103,2024-03-05T00:00:30,urgent,security_concern,open,"Suspicious login from an unknown location, please lock my account."
+TCKT_000105,2024-03-05T09:15:45,high,account_access,in_progress,I cannot log in; the system says my password is incorrect.
+TCKT_000110,2024-03-05T06:05:00,low,feature_request,resolved,"Please add dark mode, it would help a lot."
+TCKT_000102,2024-03-05T11:30:00,medium,billing_problem,open,"I was charged twice this month, invoice #4412."
+TCKT_000112,2024-03-06T08:00:00,low,other,resolved,General question about your roadmap.
+TCKT_000104,2024-03-05T17:45:10,urgent,bug,open,"Production outage: API returns 500, all users affected."
+TCKT_000108,2024-03-05T03:33:33,medium,how_to,resolved,Where can I find the API documentation?
+TCKT_000106,2024-03-05T20:10:00,high,performance,open,"Search is timing out, especially on large projects."
+TCKT_000109,2024-03-05T12:00:00,low,other,resolved,"Thanks, just a general comment."
