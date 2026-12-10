@@ -567,6 +567,7 @@ The suite (181 tests, a few seconds) covers:
 | [docs/03-nimbusdesk-queue-simulator-plan.md](docs/03-nimbusdesk-queue-simulator-plan.md) | Implementation plan |
 | [docs/algorithms/](docs/algorithms/) | Pseudocode and flowcharts for each algorithm |
 | [docs/plugin_guide.md](docs/plugin_guide.md) | How to write a queue algorithm plugin |
+| [docs/algorithm_guide.md](docs/algorithm_guide.md) | Each algorithm on all 8 sample days, its strengths and weaknesses, and when to use it |
 | [docs/results_summary.md](docs/results_summary.md) | Every algorithm on every sample, staffing results and takeaways |
 
 ---

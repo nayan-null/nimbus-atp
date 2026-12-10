@@ -158,6 +158,7 @@ AI wrote most of the code, tests and documentation, and helped us brainstorm. We
 ## Learn more
 
 - [README](README.md): how to install and use the app, every feature, data formats and metrics
+- [Algorithm guide](docs/algorithm_guide.md): each algorithm's results on all 8 days, and when to use it
 - [Results summary](docs/results_summary.md): every algorithm on every sample day
 - [Algorithm pseudocode and flowcharts](docs/algorithms/)
 - [Plugin guide](docs/plugin_guide.md): write your own algorithm
