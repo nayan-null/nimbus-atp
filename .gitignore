@@ -7,3 +7,4 @@ __pycache__/
 *.zip
 .superpowers/
 .idea/
+node_modules/

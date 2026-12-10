@@ -2,6 +2,8 @@
 
 NimbusDesk is a Streamlit app for testing how a customer-support desk should order its ticket queue.
 
+> **New here?** Read [ABOUT.md](ABOUT.md) for the story of the project: the problem, our approach, what we found and how we built it. This README is the guide to installing and using the app.
+
 The scenario is a small support team with a few fixed agents. Tickets arrive over the day, each with an **urgency** (Critical, High, Medium, Low) and a **category** (billing, bug, security, …). Agents have skills, shifts, breaks and log-offs. When an agent becomes free, a **queue algorithm** decides which waiting ticket they take next.
 
 The app simulates a whole working day for any algorithm you choose. It animates the queue and the agents, then measures how well the algorithm did. It can also compare algorithms side by side and work out how many agents the desk needs.
